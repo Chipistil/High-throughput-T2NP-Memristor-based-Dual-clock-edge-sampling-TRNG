@@ -10,19 +10,22 @@ SAVE_PATH = r"G:\Users\Chipistil\Desktop\High-throughput-T2NP-Memristor-based-Du
 EXCEL_PATH = r"G:\Users\Chipistil\Desktop\High-throughput-T2NP-Memristor-based-Dual-clock-edge-sampling-TRNG\True Random Numbers Verification\03_autocorrelation_function_analysis_ACF_analysis\AHU Black Swan_ACF_data.xlsx"
 
 def calculate_acf(bit_data, max_lag):
+    bit_data = np.asarray(bit_data, dtype=np.float64)
     N = len(bit_data)
     mu = np.mean(bit_data)
-    sigma = np.std(bit_data, ddof=1)
+    centered_data = bit_data - mu
+    denominator = np.sum(centered_data ** 2)
     
     lags = np.arange(0, max_lag + 1)
-    acf_values = []
     
-    for k in lags:
-        sum_corr = np.sum((bit_data[:N - k] - mu) * (bit_data[k:] - mu))
-        acf = sum_corr / ((N - k) * sigma ** 2)
-        acf_values.append(acf)
+    # Zero-padding to avoid circular autocorrelation
+    fft_length = 1 << (2 * N - 1).bit_length()
+    fft_data = np.fft.rfft(centered_data, n=fft_length)
+    autocorr = np.fft.irfft(fft_data * np.conj(fft_data), n=fft_length)
     
-    return lags, np.array(acf_values)
+    acf_values = autocorr[:max_lag + 1] / denominator
+    
+    return lags, acf_values
 
 if __name__ == "__main__":
     with open(BIT_FILE_PATH, 'r') as f:
@@ -41,7 +44,7 @@ if __name__ == "__main__":
     conf_95_theoretical = 1.96 / np.sqrt(N)
     conf_95_actual = 1.96 * np.std(acf_vals[1:])
     
-    USE_ACTUAL_CI = True
+    USE_ACTUAL_CI = False
     
     if USE_ACTUAL_CI:
         conf_95 = conf_95_actual
